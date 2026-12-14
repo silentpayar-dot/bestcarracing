@@ -1,0 +1,151 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated player profile, garage cars, upgrades, and coin wallet.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Racer display name (2-30 chars)." },
+        "countryCode": { "type": "string", "description": "2-letter ISO country code." },
+        "photoUrl": { "type": "string", "description": "Optional Google avatar URL." },
+        "coins": { "type": "integer", "description": "In-game coin balance." },
+        "xp": { "type": "integer", "description": "Total racer XP." },
+        "level": { "type": "integer", "description": "Driver level." },
+        "wins": { "type": "integer", "description": "Total race wins." },
+        "racesCompleted": { "type": "integer", "description": "Total races finished." },
+        "selectedCarId": { "type": "string", "description": "Currently active car ID." },
+        "selectedColorHex": { "type": "string", "description": "Selected paint hex color." },
+        "underglowHex": { "type": "string", "description": "Selected neon underglow hex color." },
+        "spoilerStyle": { "type": "string", "description": "Selected rear spoiler style (STOCK, GT_WING, HYPER_CARBON)." },
+        "vipUnlocked": { "type": "boolean", "description": "VIP membership status." },
+        "adsRemoved": { "type": "boolean", "description": "Interstitial ad removal status." },
+        "ownedCarIds": { "type": "array", "description": "List of unlocked car IDs (max 20)." },
+        "speedLevel": { "type": "integer", "description": "Speed upgrade tier (1-10)." },
+        "accelLevel": { "type": "integer", "description": "Acceleration upgrade tier (1-10)." },
+        "handlingLevel": { "type": "integer", "description": "Handling upgrade tier (1-10)." },
+        "nitroLevel": { "type": "integer", "description": "Nitro upgrade tier (1-10)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId", "displayName", "countryCode", "coins", "xp", "level",
+        "wins", "racesCompleted", "selectedCarId", "selectedColorHex",
+        "vipUnlocked", "adsRemoved", "ownedCarIds",
+        "speedLevel", "accelLevel", "handlingLevel", "nitroLevel",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII global racer ranking entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "level": { "type": "integer" },
+        "wins": { "type": "integer" },
+        "racesCompleted": { "type": "integer" },
+        "rating": { "type": "integer" },
+        "bestLapMs": { "type": "integer" },
+        "publicEntry": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "displayName", "countryCode", "level", "wins",
+        "racesCompleted", "rating", "bestLapMs", "publicEntry", "updatedAt"
+      ]
+    },
+    "RaceRoom": {
+      "title": "RaceRoom",
+      "description": "Online multiplayer race room for 2-8 real players.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string" },
+        "hostUid": { "type": "string" },
+        "trackId": { "type": "string", "enum": ["city_highway", "desert_road", "mountain_track", "night_city"] },
+        "weather": { "type": "string", "enum": ["DAY", "NIGHT", "RAIN", "SUNSET"] },
+        "laps": { "type": "integer" },
+        "maxPlayers": { "type": "integer" },
+        "status": { "type": "string", "enum": ["WAITING", "COUNTDOWN", "RACING", "FINISHED"] },
+        "publicRoom": { "type": "boolean" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomCode", "hostUid", "trackId", "weather", "laps",
+        "maxPlayers", "status", "publicRoom", "memberUids", "createdAt", "updatedAt"
+      ]
+    },
+    "RoomRacer": {
+      "title": "RoomRacer",
+      "description": "Real-time telemetry state for a player inside a multiplayer race room.",
+      "type": "object",
+      "properties": {
+        "racerUid": { "type": "string" },
+        "roomId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "carId": { "type": "string" },
+        "colorHex": { "type": "string" },
+        "ready": { "type": "boolean" },
+        "activeInRoom": { "type": "boolean" },
+        "lap": { "type": "integer" },
+        "trackProgress": { "type": "number" },
+        "lateralOffset": { "type": "number" },
+        "speedKmh": { "type": "integer" },
+        "nitroActive": { "type": "boolean" },
+        "finished": { "type": "boolean" },
+        "finishTimeMs": { "type": "integer" },
+        "pingMs": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "racerUid", "roomId", "displayName", "countryCode", "carId", "colorHex",
+        "ready", "activeInRoom", "lap", "trackProgress", "lateralOffset",
+        "speedKmh", "nitroActive", "finished", "finishTimeMs", "pingMs", "updatedAt"
+      ]
+    },
+    "TelemetryEvent": {
+      "title": "TelemetryEvent",
+      "description": "Server-audited race completion, AdMob impression/reward, and IAP purchase log.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["RACE_FINISH", "AD_IMPRESSION", "AD_REWARDED", "IAP_PURCHASE"] },
+        "trackId": { "type": "string" },
+        "raceTimeMs": { "type": "integer" },
+        "position": { "type": "integer" },
+        "coinsEarned": { "type": "integer" },
+        "adFormat": { "type": "string" },
+        "productId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "eventType", "coinsEarned", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile and garage inventory."
+    },
+    "/leaderboards/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public racer leaderboard stats."
+    },
+    "/race_rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/RaceRoom" },
+      "description": "Multiplayer racing room metadata and lifecycle."
+    },
+    "/race_rooms/{roomId}/racers/{racerUid}": {
+      "schema": { "$ref": "#/entities/RoomRacer" },
+      "description": "Per-player live telemetry inside a multiplayer race room."
+    },
+    "/telemetry_events/{eventId}": {
+      "schema": { "$ref": "#/entities/TelemetryEvent" },
+      "description": "Audit trail of race completions, ad events, and IAP purchases."
+    }
+  }
+}

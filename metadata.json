@@ -1,0 +1,6 @@
+{
+  "name": "Ultimate Racing 3D",
+  "description": "3D online multiplayer car racing game for Android with OpenGL ES 3.0 racing, real-time rooms, AdMob monetization, Google Play Billing, and Firebase backend.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

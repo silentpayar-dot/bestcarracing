@@ -1,0 +1,338 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          'email' in request.auth.token &&
+          request.auth.token.email == 'silentpayar@gmail.com' &&
+          request.auth.token.email_verified == true
+        )
+      );
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 30 &&
+        data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 4 &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        data.coins is int && data.coins >= 0 && data.coins <= 100000000 &&
+        data.xp is int && data.xp >= 0 && data.xp <= 100000000 &&
+        data.level is int && data.level >= 1 && data.level <= 999 &&
+        data.wins is int && data.wins >= 0 && data.wins <= 1000000 &&
+        data.racesCompleted is int && data.racesCompleted >= 0 && data.racesCompleted <= 1000000 &&
+        data.selectedCarId is string && data.selectedCarId.size() >= 1 && data.selectedCarId.size() <= 32 &&
+        data.selectedColorHex is string && data.selectedColorHex.size() >= 4 && data.selectedColorHex.size() <= 16 &&
+        (!('underglowHex' in data) || (data.underglowHex is string && data.underglowHex.size() >= 4 && data.underglowHex.size() <= 16)) &&
+        (!('spoilerStyle' in data) || data.spoilerStyle in ['STOCK', 'GT_WING', 'HYPER_CARBON']) &&
+        data.vipUnlocked is bool &&
+        data.adsRemoved is bool &&
+        data.ownedCarIds is list && data.ownedCarIds.size() >= 1 && data.ownedCarIds.size() <= 20 &&
+        (data.ownedCarIds.size() == 0 || data.ownedCarIds[0] is string) &&
+        data.speedLevel is int && data.speedLevel >= 1 && data.speedLevel <= 10 &&
+        data.accelLevel is int && data.accelLevel >= 1 && data.accelLevel <= 10 &&
+        data.handlingLevel is int && data.handlingLevel >= 1 && data.handlingLevel <= 10 &&
+        data.nitroLevel is int && data.nitroLevel >= 1 && data.nitroLevel <= 10 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 30 &&
+        data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 4 &&
+        data.level is int && data.level >= 1 && data.level <= 999 &&
+        data.wins is int && data.wins >= 0 && data.wins <= 1000000 &&
+        data.racesCompleted is int && data.racesCompleted >= 0 && data.racesCompleted <= 1000000 &&
+        data.rating is int && data.rating >= 0 && data.rating <= 100000 &&
+        data.bestLapMs is int && data.bestLapMs >= 0 && data.bestLapMs <= 3600000 &&
+        data.publicEntry is bool && data.publicEntry == true &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRaceRoom(data) {
+      return data.roomCode is string && data.roomCode.size() == 6 && data.roomCode.matches('^[A-Z0-9]{6}$') &&
+        data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+        data.trackId in ['city_highway', 'desert_road', 'mountain_track', 'night_city'] &&
+        data.weather in ['DAY', 'NIGHT', 'RAIN', 'SUNSET'] &&
+        data.laps is int && data.laps >= 1 && data.laps <= 5 &&
+        data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 8 &&
+        data.status in ['WAITING', 'COUNTDOWN', 'RACING', 'FINISHED'] &&
+        data.publicRoom is bool &&
+        data.memberUids is list && data.memberUids.size() >= 0 && data.memberUids.size() <= 8 &&
+        (data.memberUids.size() == 0 || data.memberUids[0] is string) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRoomRacer(data) {
+      return data.racerUid is string && data.racerUid.size() >= 1 && data.racerUid.size() <= 128 &&
+        data.roomId is string && data.roomId.size() >= 1 && data.roomId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 30 &&
+        data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 4 &&
+        data.carId is string && data.carId.size() >= 1 && data.carId.size() <= 32 &&
+        data.colorHex is string && data.colorHex.size() >= 4 && data.colorHex.size() <= 16 &&
+        data.ready is bool &&
+        data.activeInRoom is bool &&
+        data.lap is int && data.lap >= 1 && data.lap <= 10 &&
+        data.trackProgress is number && data.trackProgress >= 0.0 && data.trackProgress <= 100.0 &&
+        data.lateralOffset is number && data.lateralOffset >= -2.0 && data.lateralOffset <= 2.0 &&
+        data.speedKmh is int && data.speedKmh >= 0 && data.speedKmh <= 500 &&
+        data.nitroActive is bool &&
+        data.finished is bool &&
+        data.finishTimeMs is int && data.finishTimeMs >= 0 && data.finishTimeMs <= 3600000 &&
+        data.pingMs is int && data.pingMs >= 0 && data.pingMs <= 9999 &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTelemetryEvent(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.eventType in ['RACE_FINISH', 'AD_IMPRESSION', 'AD_REWARDED', 'IAP_PURCHASE'] &&
+        (!('trackId' in data) || (data.trackId is string && data.trackId.size() <= 32)) &&
+        (!('raceTimeMs' in data) || (data.raceTimeMs is int && data.raceTimeMs >= 5000 && data.raceTimeMs <= 3600000)) &&
+        (!('position' in data) || (data.position is int && data.position >= 1 && data.position <= 8)) &&
+        data.coinsEarned is int && data.coinsEarned >= 0 && data.coinsEarned <= 100000 &&
+        (!('adFormat' in data) || (data.adFormat is string && data.adFormat.size() <= 24)) &&
+        (!('productId' in data) || (data.productId is string && data.productId.size() <= 64)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- Collection Rules ---
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list, write: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'countryCode', 'coins', 'xp', 'level',
+          'wins', 'racesCompleted', 'selectedCarId', 'selectedColorHex',
+          'vipUnlocked', 'adsRemoved', 'ownedCarIds',
+          'speedLevel', 'accelLevel', 'handlingLevel', 'nitroLevel',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'countryCode', 'photoUrl', 'coins', 'xp', 'level',
+          'wins', 'racesCompleted', 'selectedCarId', 'selectedColorHex',
+          'underglowHex', 'spoilerStyle',
+          'vipUnlocked', 'adsRemoved', 'ownedCarIds',
+          'speedLevel', 'accelLevel', 'handlingLevel', 'nitroLevel',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().vipUnlocked == false &&
+        incoming().adsRemoved == false &&
+        incoming().coins <= 2500 &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) && (
+          isAdmin() || (
+            request.auth.uid == userId &&
+            incoming().userId == existing().userId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'countryCode', 'photoUrl', 'coins', 'xp', 'level',
+              'wins', 'racesCompleted', 'selectedCarId', 'selectedColorHex',
+              'underglowHex', 'spoilerStyle',
+              'vipUnlocked', 'adsRemoved', 'ownedCarIds',
+              'speedLevel', 'accelLevel', 'handlingLevel', 'nitroLevel',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /leaderboards/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && resource.data.publicEntry == true;
+      allow list: if isSignedIn() && resource.data.publicEntry == true;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'countryCode', 'level', 'wins',
+          'racesCompleted', 'rating', 'bestLapMs', 'publicEntry', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'countryCode', 'level', 'wins',
+          'racesCompleted', 'rating', 'bestLapMs', 'publicEntry', 'updatedAt'
+        ]) &&
+        isValidLeaderboardEntry(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidLeaderboardEntry(incoming()) && (
+          isAdmin() || (
+            request.auth.uid == userId &&
+            incoming().userId == existing().userId &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'countryCode', 'level', 'wins',
+              'racesCompleted', 'rating', 'bestLapMs', 'publicEntry', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    match /race_rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId);
+      allow list: if isSignedIn() && (
+        resource.data.publicRoom == true ||
+        request.auth.uid in resource.data.memberUids
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(roomId) &&
+        incoming().hostUid == request.auth.uid &&
+        incoming().status == 'WAITING' &&
+        incoming().memberUids.size() == 1 &&
+        request.auth.uid in incoming().memberUids &&
+        incoming().keys().hasAll([
+          'roomCode', 'hostUid', 'trackId', 'weather', 'laps',
+          'maxPlayers', 'status', 'publicRoom', 'memberUids', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'roomCode', 'hostUid', 'trackId', 'weather', 'laps',
+          'maxPlayers', 'status', 'publicRoom', 'memberUids', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidRaceRoom(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(roomId) &&
+        isValidRaceRoom(incoming()) &&
+        incoming().roomCode == existing().roomCode &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          // Action: Join WAITING room
+          (
+            existing().status == 'WAITING' &&
+            !(request.auth.uid in existing().memberUids) &&
+            existing().memberUids.size() < existing().maxPlayers &&
+            incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+            request.auth.uid in incoming().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+          ) ||
+          // Action: Leave room
+          (
+            request.auth.uid in existing().memberUids &&
+            !(request.auth.uid in incoming().memberUids) &&
+            incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'hostUid', 'updatedAt'])
+          ) ||
+          // Action: Host starts/updates active room (terminal state lock on FINISHED)
+          (
+            existing().hostUid == request.auth.uid &&
+            existing().status != 'FINISHED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'trackId', 'weather', 'laps', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(roomId) && (existing().hostUid == request.auth.uid || isAdmin());
+
+      match /racers/{racerUid} {
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(racerUid);
+        allow list: if isSignedIn() && resource.data.roomId == roomId && resource.data.activeInRoom == true;
+
+        allow create: if isSignedIn() &&
+          isValidId(roomId) &&
+          isValidId(racerUid) &&
+          request.auth.uid == racerUid &&
+          incoming().racerUid == request.auth.uid &&
+          incoming().roomId == roomId &&
+          incoming().keys().hasAll([
+            'racerUid', 'roomId', 'displayName', 'countryCode', 'carId', 'colorHex',
+            'ready', 'activeInRoom', 'lap', 'trackProgress', 'lateralOffset',
+            'speedKmh', 'nitroActive', 'finished', 'finishTimeMs', 'pingMs', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'racerUid', 'roomId', 'displayName', 'countryCode', 'carId', 'colorHex',
+            'ready', 'activeInRoom', 'lap', 'trackProgress', 'lateralOffset',
+            'speedKmh', 'nitroActive', 'finished', 'finishTimeMs', 'pingMs', 'updatedAt'
+          ]) &&
+          isValidRoomRacer(incoming()) &&
+          exists(/databases/$(database)/documents/race_rooms/$(roomId));
+
+        allow update: if isSignedIn() &&
+          isValidId(roomId) &&
+          isValidId(racerUid) &&
+          isValidRoomRacer(incoming()) &&
+          incoming().racerUid == existing().racerUid &&
+          incoming().roomId == existing().roomId && (
+            isAdmin() || (
+              request.auth.uid == racerUid &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'carId', 'colorHex', 'ready', 'activeInRoom',
+                'lap', 'trackProgress', 'lateralOffset', 'speedKmh',
+                'nitroActive', 'finished', 'finishTimeMs', 'pingMs', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isSignedIn() && isValidId(roomId) && isValidId(racerUid) && (
+          request.auth.uid == racerUid ||
+          isAdmin() ||
+          get(/databases/$(database)/documents/race_rooms/$(roomId)).data.hostUid == request.auth.uid
+        );
+      }
+    }
+
+    match /telemetry_events/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isValidId(eventId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'eventType', 'coinsEarned', 'createdAt']) &&
+        incoming().keys().hasOnly([
+          'userId', 'eventType', 'trackId', 'raceTimeMs',
+          'position', 'coinsEarned', 'adFormat', 'productId', 'createdAt'
+        ]) &&
+        isValidTelemetryEvent(incoming());
+
+      allow update, delete: if isAdmin();
+    }
+  }
+}
